@@ -1,0 +1,46 @@
+# v0 sandbox internal files
+__v0_runtime_loader.js
+__v0_devtools.tsx
+__v0_jsx-dev-runtime.ts
+.snowflake/
+.v0-trash/
+.vercel/
+next.user-config.*
+
+# Environment variables
+.env
+.env*.local
+
+# Common ignores
+node_modules
+.next/
+.DS_Store
+/lib/generated/prisma
+
+# Local databases (never commit)
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs / OS noise
+*.log
+Thumbs.db
+
+# TypeScript incremental build info
+tsconfig.tsbuildinfo
+
+# External skill reference library (117 MiB); restored from docs/tooling/skills.lock.json
+.agents/
+
+# Archive / Legacy backup (old code and local database snapshots)
+docs/archive/
+
+*.bak-*
+.env*
+node_modules/
+.next/
+*.tsbuildinfo
+*.log

@@ -1,0 +1,24 @@
+-- B9: enforce unique invoice numbers at the DB level (audit item B9).
+--
+-- PREPARED ONLY, never run. Before applying, the owner MUST run the
+-- duplicate pre-check (see the batch 5 coordinator handoff): any invoice
+-- number that already appears twice inside one company will make this
+-- statement fail. This migration never deletes or renumbers live rows;
+-- fix duplicates manually first, then apply.
+--
+-- This is the composite unique the audit fix prescribes:
+-- @@unique([companyId, number]) in schema.prisma. The same number may
+-- still exist in two different companies. The index name matches what
+-- Prisma generates for that attribute, so `prisma migrate diff` stays clean.
+--
+-- Application follow-up (not in this migration): generateNextInvoiceNumber
+-- (lib/billing/billing-utils.ts) still picks a random 4-digit suffix outside
+-- the transaction, so two concurrent creates can now collide on this
+-- constraint. Callers (createInvoice, duplicateInvoice, renew actions,
+-- generateInvoiceFromSubscription) must catch the unique-violation error
+-- (Prisma P2002) and retry with a fresh number instead of surfacing a
+-- generic failure. A per-year sequence/counter is the audit's suggested
+-- long-term fix.
+
+-- CreateUniqueIndex
+CREATE UNIQUE INDEX `Invoice_companyId_number_key` ON `Invoice`(`companyId`, `number`);

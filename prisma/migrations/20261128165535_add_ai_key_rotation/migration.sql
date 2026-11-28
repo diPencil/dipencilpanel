@@ -1,0 +1,5 @@
+-- AlterTable
+ALTER TABLE `AiProviderKey` ADD COLUMN `cooldownUntil` DATETIME(3) NULL,
+    ADD COLUMN `lastErrorType` VARCHAR(191) NULL,
+    ADD COLUMN `priority` INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN `status` VARCHAR(191) NOT NULL DEFAULT 'ok';

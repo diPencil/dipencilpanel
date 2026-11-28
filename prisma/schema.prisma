@@ -1,0 +1,981 @@
+datasource db {
+  provider = "mysql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// ENUMS (native MySQL enums, B8)
+// ==========================================
+// Payment.method stays a plain String: the method set is now settled in
+// code as "card" | "cash" | "bank_transfer" | "paypal" (lib/core/types.ts
+// Payment.method, lib/actions/validation.ts paymentMethodSchema, and the
+// Record Payment dialog all agree). The legacy dialog value "bank" is
+// normalized to "bank_transfer" on write and on read. Do not convert the
+// column to a native enum until a DB audit confirms no legacy "bank"
+// rows remain. Currency columns also stay String (free ISO codes).
+// Company smtpEncryption / imapEncryption / imapProtocol stay String:
+// lib/core/types.ts widens them to string and updateCompany does not
+// validate their values.
+
+enum CompanyStatus {
+  active
+  suspended
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum DomainStatus {
+  active
+  expiring
+  expired
+  suspended
+}
+
+enum DomainHostingType {
+  internal
+  external
+}
+
+enum BillingCycle {
+  monthly
+  yearly
+  onetime
+}
+
+enum TransferStatus {
+  pending
+  completed
+  failed
+}
+
+enum HostingType {
+  web
+  wordpress
+  cloud
+  node
+}
+
+enum HostingStatus {
+  active
+  suspended
+  expired
+}
+
+enum VPSStatus {
+  active
+  expiring
+  expired
+  suspended
+}
+
+enum EmailStatus {
+  active
+  suspended
+  expired
+}
+
+enum WebsiteType {
+  wordpress
+  node
+  php
+  html
+}
+
+enum WebsiteStatus {
+  active
+  inactive
+  suspended
+}
+
+enum MobileAppType {
+  android
+  ios
+  windows
+}
+
+enum MobileAppFramework {
+  flutter
+  react_native
+  kotlin
+  swift
+  java
+  dart
+  python
+  nodejs
+  native
+}
+
+// NOTE: "active" is in this enum even though the old comment listed only
+// development | live | suspended | expired: renewMobileApp writes "active"
+// (app/actions/services/mobile-apps.ts), so leaving it out would break renewals.
+enum MobileAppStatus {
+  development
+  live
+  suspended
+  expired
+  active
+}
+
+enum MobileAppPlan {
+  basic
+  pro
+  enterprise
+}
+
+enum ServiceType {
+  domain
+  hosting
+  vps
+  email
+  website
+  mobile_app
+}
+
+enum SubscriptionStatus {
+  active
+  cancelled
+  expired
+  suspended
+}
+
+enum InvoiceStatus {
+  paid
+  pending
+  overdue
+}
+
+enum InvoicePaymentStatus {
+  paid
+  unpaid
+  partial
+}
+
+enum InvoiceKind {
+  client
+  dipencil
+}
+
+enum PaymentStatus {
+  completed
+  failed
+  refunded
+}
+
+enum BusinessEmailType {
+  quotation
+  contract
+  project_start
+  custom
+}
+
+enum BusinessEmailStatus {
+  draft
+  sent
+}
+
+enum MigrationType {
+  cpanel
+  plesk
+  wordpress
+  ftp
+}
+
+enum MigrationStatus {
+  pending
+  analyzing
+  ready
+  in_progress
+  completed
+  failed
+  cancelled
+}
+
+// ==========================================
+// 1. CORE SYSTEM & TENANCY (Multi-Tenant)
+// ==========================================
+
+model Company {
+  id            String   @id @default(cuid())
+  name          String
+  ownerName     String?
+  email         String?
+  phone         String?
+  address       String?  @db.Text
+  vatNumber     String?
+  logo          String?  @db.LongText
+  invoiceLogo   String?  @db.LongText
+  /// Optional HTML fragment (table rows or inner markup) for invoice notification emails; use {{placeholders}} - see settings UI.
+  invoiceEmailHeaderHtml String? @db.Text
+  /// Middle section: greeting, line items table, totals, dates, agent note - use {{itemsTableRows}}, {{totalsBlock}}, etc.
+  invoiceEmailBodyHtml String? @db.LongText
+  invoiceEmailFooterHtml String? @db.Text
+  /// Subscription / renewal reminder emails (Send Reminder). {{placeholders}} - see Settings → Reminder email template.
+  reminderEmailHeaderHtml String? @db.Text
+  reminderEmailBodyHtml   String? @db.LongText
+  reminderEmailFooterHtml String? @db.Text
+  /// diPencil internal invoices (System & diPencil Invoices) branding & footer
+  dipencilLogo            String?  @db.LongText
+  dipencilSellerName      String?  @db.Text
+  dipencilSellerLines     String?  @db.Text
+  dipencilFooterLeft      String?  @db.Text
+  dipencilFooterRight     String?  @db.Text
+  /// Client invoices custom footer blocks
+  clientSellerName        String?  @db.Text
+  clientInvoiceFooterLeft String?  @db.Text
+  clientInvoiceFooterRight String? @db.Text
+  /// App & Company Branding settings (Sidebar, Login, Favicon, Project Name)
+  projectName             String?  @default("diPencil Panel")
+  favicon                 String?  @db.LongText
+  loginLogo               String?  @db.LongText
+  /// Dynamic Email Configuration (Outgoing SMTP & Incoming IMAP/POP3)
+  smtpHost                String?
+  smtpPort                Int?     @default(465)
+  smtpEncryption          String?  @default("SSL") // "SSL" | "TLS" | "None"
+  smtpUser                String?
+  smtpPass                String?  @db.Text
+  smtpFromName            String?
+  smtpFromEmail           String?
+  smtpTimeout             Int?     @default(30)
+  smtpAuthEnabled         Boolean? @default(true)
+  imapProtocol            String?  @default("IMAP") // "IMAP" | "POP3"
+  imapHost                String?
+  imapPort                Int?     @default(993)
+  imapEncryption          String?  @default("SSL") // "SSL" | "TLS" | "None"
+  imapUser                String?
+  imapPass                String?  @db.Text
+  imapMailbox             String?  @default("INBOX")
+  currency      String   @default("USD")
+  taxRate       Decimal  @db.Decimal(5, 2) @default(0)
+  exchangeRates String?  @db.Text // JSON: { "EUR": 0.92, ... }
+  planCatalogs  String?  @db.Text // JSON: editable plan catalogues { hosting, cloud, vps, email, mobile }; null = built-in defaults
+  status        CompanyStatus @default(active)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  users             User[]
+  roles             Role[]
+  clients           Client[]
+  clientGroups      ClientGroup[]
+  domains           Domain[]
+  domainTransfers   DomainTransfer[]
+  hosting           Hosting[]
+  vps               VPS[]
+  emails            Email[]
+  websites          Website[]
+  mobileApps        MobileApp[]
+  subscriptions     Subscription[]
+  invoices          Invoice[]
+  payments          Payment[]
+  websiteMigrations WebsiteMigration[]
+  reminderLogs      ReminderLog[]
+  activityLogs      ActivityLog[]
+  businessEmails    BusinessEmail[]
+  chatConversations ChatConversation[]
+  supportThreads    SupportThread[]
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  permissions String   @db.Text // JSON: { dashboard: { view, create, edit, delete }, ... }
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  users User[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model User {
+  id        String    @id @default(cuid())
+  username  String    @unique
+  name      String
+  email     String    @unique
+  password  String?
+  avatar    String?  @db.LongText
+  status    UserStatus @default(active)
+  // R-10: true while the account still uses a published/bootstrap password.
+  // Cleared only by an explicit password change (forced screen or settings).
+  mustChangePassword Boolean @default(false)
+  lastLogin DateTime?
+  lastLogoutAt DateTime?
+  lastNotificationCheck DateTime?
+  lastNotificationClearCheck DateTime?
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  roleId String
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  activityLogs ActivityLog[]
+  chatConversations ChatConversation[]
+  supportThreads SupportThread[]
+  authoredChatMessages ChatMessage[] @relation("ChatMessageAuthor")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// ==========================================
+// 2. CLIENT MANAGEMENT
+// ==========================================
+
+model Client {
+  id          String  @id @default(cuid())
+  name        String
+  email       String
+  phone       String?
+  address     String?  @db.Text
+  companyName String?  @db.Text
+  /// Hidden system client used only for diPencil internal invoices (FK); not shown in client lists.
+  isDipencilInternal Boolean @default(false)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  domains         Domain[]
+  domainTransfers DomainTransfer[]
+  hosting         Hosting[]
+  vps             VPS[]
+  emails          Email[]
+  websites        Website[]
+  mobileApps      MobileApp[]
+  subscriptions   Subscription[]
+  invoices        Invoice[]
+  payments        Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+model ClientGroup {
+  id          String  @id @default(cuid())
+  name        String
+  description String? @db.Text
+  color       String?
+  clientIds   String  @db.Text // JSON array of client IDs
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+}
+
+// ==========================================
+// 3. SERVICES
+// ==========================================
+
+model Domain {
+  id           String   @id @default(cuid())
+  name         String
+  tld          String
+  registrar    String
+  expiryDate   DateTime
+  autoRenew    Boolean  @default(true)
+  status       DomainStatus @default(active) // "active" | "expiring" | "expired" | "suspended"
+  nameservers  String?  @db.Text // JSON array
+  notes        String?  @db.Text
+  reminderDays Int?
+  price        Decimal  @db.Decimal(12, 2) @default(0)
+  currency     String   @default("USD")
+  billingCycle BillingCycle @default(yearly)
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @unique
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  /// Hosting this domain lives on (must belong to the same client). NULL when the domain is not hosted by us.
+  hostingId String?
+  hosting   Hosting? @relation("DomainHosting", fields: [hostingId], references: [id], onDelete: SetNull)
+
+  /// "internal" = domain is with us / hosted by us; "external" = registered elsewhere / not with us.
+  hostingType DomainHostingType @default(internal)
+
+  hostingsAsPrimary   Hosting[]   @relation("HostingPrimaryDomain")
+  vpsAsPrimary        VPS[]       @relation("VPSPrimaryDomain")
+  emailsAsPrimary     Email[]     @relation("EmailPrimaryDomain")
+  websitesAsPrimary   Website[]   @relation("WebsitePrimaryDomain")
+  mobileAppsAsPrimary MobileApp[] @relation("MobileAppPrimaryDomain")
+  transfersAsDomain   DomainTransfer[] @relation("TransferDomain")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([hostingId])
+}
+
+model DomainTransfer {
+  id               String    @id @default(cuid())
+  domainName       String
+  tld              String
+  previousProvider String
+  transferDate     DateTime
+  expiryDate       DateTime?
+  status           TransferStatus @default(pending) // "pending" | "completed" | "failed"
+  autoRenew        Boolean   @default(true)
+  notes            String?   @db.Text
+  price            Decimal   @db.Decimal(12, 2) @default(0)
+
+  /// Domain created when this transfer completed; set by
+  /// completeDomainTransfer. Null until the transfer is completed.
+  domainId String?
+  domain   Domain? @relation("TransferDomain", fields: [domainId], references: [id], onDelete: SetNull)
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+}
+
+model Hosting {
+  id         String    @id @default(cuid())
+  name       String
+  type       HostingType // "web" | "wordpress" | "cloud" | "node"
+  planName   String
+  status     HostingStatus @default(active) // "active" | "suspended" | "expired"
+  expiryDate DateTime?
+  resources  String?   @db.Text // JSON: { cpu, ram, storage, bandwidth }
+  price      Decimal   @db.Decimal(12, 2) @default(0)
+  currency   String    @default("USD")
+  billingCycle BillingCycle @default(monthly)
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @unique
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  /// Primary domain for this hosting (must belong to the same client).
+  domainId String?
+  primaryDomain Domain? @relation("HostingPrimaryDomain", fields: [domainId], references: [id], onDelete: SetNull)
+
+  /// Domains hosted on this hosting.
+  domains Domain[] @relation("DomainHosting")
+
+  /// External control panel (cPanel, Plesk, DirectAdmin, etc.) - opened in a new tab from the dashboard.
+  panelUrl String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([domainId])
+}
+
+model VPS {
+  id         String    @id @default(cuid())
+  name       String
+  planName   String
+  ram        Int
+  storage    Int
+  cpu        Int
+  status     VPSStatus @default(active)
+  expiryDate DateTime?
+  notes      String?   @db.Text
+  price      Decimal   @db.Decimal(12, 2) @default(0)
+  currency   String    @default("USD")
+  billingCycle BillingCycle @default(monthly)
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @unique
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  /// Primary domain for this VPS (must belong to the same client).
+  domainId String?
+  domain   Domain? @relation("VPSPrimaryDomain", fields: [domainId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([domainId])
+}
+
+model Email {
+  id         String    @id @default(cuid())
+  name       String
+  domain     String
+  storage    Int
+  status     EmailStatus @default(active)
+  expiryDate DateTime?
+  price      Decimal   @db.Decimal(12, 2) @default(0)
+  currency   String    @default("USD")
+  billingCycle BillingCycle @default(monthly)
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @unique
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  /// Primary domain for this email service (must belong to the same client). Relation field is primaryDomain because domain is already the domain-name string field.
+  domainId String?
+  primaryDomain Domain? @relation("EmailPrimaryDomain", fields: [domainId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([domainId])
+}
+
+model Website {
+  id           String    @id @default(cuid())
+  name         String
+  domain       String
+  type         WebsiteType @default(wordpress) // "wordpress" | "node" | "php" | "html"
+  storage      Int       @default(0)
+  bandwidth    Int       @default(0)
+  status       WebsiteStatus @default(active) // "active" | "inactive" | "suspended"
+  linkedDomain String?
+  planName     String?
+  planPrice    Decimal   @db.Decimal(12, 2) @default(0)
+  billingCycle BillingCycle @default(monthly)
+  renewalDate  DateTime?
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @unique
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  /// Primary domain for this website (must belong to the same client). Relation field is primaryDomain because domain is already the domain-name string field.
+  domainId String?
+  primaryDomain Domain? @relation("WebsitePrimaryDomain", fields: [domainId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([domainId])
+}
+
+// ==========================================
+// 5. MOBILE APPLICATIONS
+// ==========================================
+
+model MobileApp {
+  id          String    @id @default(cuid())
+  name        String
+  appType     MobileAppType // "android" | "ios" | "windows"
+  framework   MobileAppFramework @default(native) // "flutter" | "react_native" | "kotlin" | "swift" | "java" | "dart" | "python" | "nodejs" | "native"
+  description String?   @db.Text
+  status      MobileAppStatus @default(development) // "development" | "live" | "suspended" | "expired" | "active" (renew writes "active")
+  plan        MobileAppPlan @default(basic)       // "basic" | "pro" | "enterprise"
+  // Option B: optional custom plan name. Display and subscription naming
+  // use planName when set; the plan enum above stays the technical tier.
+  planName    String?
+  price       Decimal   @db.Decimal(12, 2) @default(0)
+  billingCycle BillingCycle @default(monthly)     // "monthly" | "yearly" | "onetime"
+  autoRenew   Boolean   @default(true)
+  expiryDate  DateTime?
+
+  // Linked domain is a real FK relation (see domain field below). Hosting, VPS and email links stay soft references (plain IDs, no FK constraint).
+  domainId    String?  // optional linked domain ID
+  domain      Domain?  @relation("MobileAppPrimaryDomain", fields: [domainId], references: [id], onDelete: SetNull)
+  hostingId   String?  // optional linked hosting ID
+  vpsId       String?  // optional linked VPS ID
+  emailIds    String   @db.Text // JSON array of linked email IDs
+
+  clientId  String
+  client    Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?       @unique
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([domainId])
+}
+
+// ==========================================
+// 4. BILLING ENGINE (Core)
+// ==========================================
+
+model Subscription {
+  id           String   @id @default(cuid())
+  serviceType  ServiceType // "domain" | "hosting" | "vps" | "email" | "website" | "mobile_app"
+  serviceId    String
+  serviceName  String?
+  planName     String?
+  planId       String?
+  price        Decimal  @db.Decimal(12, 2)
+  /// Upstream/provider cost (internal only - not on invoices or payments)
+  providerPrice Decimal? @db.Decimal(12, 2)
+  currency     String   @default("USD")
+  billingCycle BillingCycle // "monthly" | "yearly" | "onetime"
+  startDate    DateTime
+  endDate      DateTime
+  autoRenew    Boolean  @default(true)
+  status       SubscriptionStatus @default(active) // "active" | "cancelled" | "expired" | "suspended"
+  notes        String?  @db.Text
+
+  /// Optional linked domain ID (for manually created subscriptions referencing a domain)
+  domainId     String?
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // Reverse one-to-one relations
+  domain    Domain?
+  hosting   Hosting?
+  vps       VPS?
+  email     Email?
+  website   Website?
+  mobileApp MobileApp?
+
+  invoices Invoice[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  @@index([endDate])
+}
+
+model Invoice {
+  id               String    @id @default(cuid())
+  number           String
+  issueDate        DateTime
+  dueDate          DateTime
+  nextBillingDate  DateTime?
+  status           InvoiceStatus @default(pending) // "paid" | "pending" | "overdue"
+  paymentStatus InvoicePaymentStatus @default(unpaid) // "paid" | "unpaid" | "partial"
+  currency      String   @default("USD")
+  notes         String?  @db.Text
+  subtotal      Decimal  @db.Decimal(12, 2)
+  discountAmount Decimal  @db.Decimal(12, 2) @default(0)
+  vatAmount     Decimal  @db.Decimal(12, 2) @default(0)
+  total         Decimal  @db.Decimal(12, 2)
+  /// "client" = normal panel invoices; "dipencil" = company-owned invoices (same totals roll into billing).
+  invoiceKind         InvoiceKind @default(client)
+  counterpartyName    String? @db.Text
+  counterpartyAddress String? @db.Text
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  items    InvoiceItem[]
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([companyId])
+  @@index([status])
+  // B9: invoice numbers are unique per company (audit item B9). The DB
+  // enforces it; the app must retry generateNextInvoiceNumber on a
+  // unique-violation instead of assuming the random pick is free.
+  @@unique([companyId, number])
+}
+
+model InvoiceItem {
+  id          String  @id @default(cuid())
+  description String  @db.Text
+  quantity    Int     @default(1)
+  price       Decimal  @db.Decimal(12, 2)
+  discount    Decimal  @db.Decimal(12, 2) @default(0)
+  vat         Decimal  @db.Decimal(12, 2) @default(0)
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id       String   @id @default(cuid())
+  amount   Decimal  @db.Decimal(12, 2)
+  method   String   // "card" | "bank_transfer" | "paypal" | "cash"
+  currency String   @default("USD")
+  date     DateTime @default(now())
+  notes    String?  @db.Text
+  status   PaymentStatus @default(completed) // "completed" | "failed" | "refunded"
+
+  invoiceId String
+  invoice   Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  clientId String
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([invoiceId])
+  @@index([clientId])
+  @@index([companyId])
+}
+
+// ==========================================
+// 6. COMMUNICATIONS ENGINE
+// ==========================================
+
+model ReminderLog {
+  id          String   @id @default(cuid())
+  companyId   String
+  clientId    String
+  serviceType ServiceType // "domain" | "hosting" | "vps" | "email" | "website" | "mobile_app"
+  serviceId   String
+  serviceName String
+  daysLeft    Int
+  sentAt      DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([serviceId])
+}
+
+model BusinessEmail {
+  id        String    @id @default(cuid())
+  companyId String
+  clientId  String?
+  type      BusinessEmailType // "quotation" | "contract" | "project_start" | "custom"
+  subject   String    @db.Text
+  body      String    @db.LongText
+  status    BusinessEmailStatus @default(draft) // "draft" | "sent"
+  sentAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([clientId])
+  @@index([status])
+}
+
+model WebsiteMigration {
+  id           String  @id @default(cuid())
+  sourceIp     String
+  port         Int     @default(22)
+  username     String
+  password     String  @db.Text // AES-256-CBC encrypted
+  type         MigrationType @default(cpanel)
+  status       MigrationStatus @default(pending) // pending | analyzing | ready | in_progress | completed | failed | cancelled
+  logs         String  @db.LongText // JSON array of { time, message, level }
+  dataSize     Decimal @db.Decimal(12, 2) @default(0)
+  notes        String? @db.Text
+  errorMessage String? @db.Text
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([status])
+}
+
+// ==========================================
+// 10. ACTIVITY LOG (admin/staff audit trail)
+// ==========================================
+
+model ActivityLog {
+  id          String   @id @default(cuid())
+  companyId   String
+  // Actor snapshot: stored as text so the log stays readable after the
+  // user is renamed; the relation nulls out if the user is deleted.
+  userId      String?
+  userName    String
+  userRole    String?
+  action      String // "user.create", "invoice.delete", "auth.login", ...
+  entityType  String // "user" | "role" | "company" | "client" | "invoice" | "payment" | "auth"
+  entityId    String?
+  entityLabel String?
+  // JSON of whitelisted fields only (per call site). NEVER passwords,
+  // tokens, mail credentials or other secrets.
+  details     String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, entityType])
+}
+
+// ==========================================
+// AI ASSISTANT (Super Feliz)
+// ==========================================
+
+/// Platform-wide AI assistant settings (single row, operator-managed).
+/// The provider API key is stored AES-256-CBC encrypted (the migration
+/// helper) and is write-only: no action ever returns it, and this table
+/// is deliberately excluded from database exports/backups.
+model AiSettings {
+  id                   String   @id @default(cuid())
+  provider             String   @default("gemini")
+  apiKeyEncrypted      String?  @db.Text
+  model                String   @default("gemini-2.0-flash")
+  enabled              Boolean  @default(false)
+  dailyLimitPerCompany Int      @default(200)
+  dailyLimitPerUser    Int      @default(50)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+/// One Super Feliz conversation thread of a panel user (history is kept
+/// so the chat survives reloads; strictly scoped to its company + user).
+model ChatConversation {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  messages ChatMessage[]
+  supportThreads SupportThread[]
+
+  @@index([companyId, userId, updatedAt])
+}
+
+model ChatMessage {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  content        String           @db.Text
+  /// Set only for role "agent" (a human support reply from the Support
+  /// Inbox): the operator user who wrote it. Null for user/assistant.
+  authorUserId   String?
+  author         User?            @relation("ChatMessageAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
+  createdAt      DateTime         @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+/// One provider API key for Super Feliz. Several keys may exist (one per
+/// provider/model the operator adds); exactly one is active and the chat
+/// uses only that one. The key itself is stored AES-256-CBC encrypted
+/// and is never returned by any action - the settings UI shows metadata
+/// only. firstUsedAt/lastUsedAt/lastError* are stamped by the chat route
+/// so the operator can see the key's health at a glance.
+model AiProviderKey {
+  id              String    @id @default(cuid())
+  provider        String
+  model           String
+  apiKeyEncrypted String    @db.Text
+  isActive        Boolean   @default(false)
+  /// Serving order within the key's provider (lower serves first).
+  priority        Int       @default(0)
+  /// ok | cooldown | invalid - set by the chat rotation: quota errors
+  /// park the key in cooldown until cooldownUntil; invalid-key and
+  /// decrypt failures mark it invalid until the operator reactivates.
+  status          String    @default("ok")
+  cooldownUntil   DateTime?
+  createdAt       DateTime  @default(now())
+  activatedAt     DateTime?
+  firstUsedAt     DateTime?
+  lastUsedAt      DateTime?
+  lastErrorAt     DateTime?
+  lastError       String?
+  /// Machine class of the last error: quota | invalid_key |
+  /// decrypt_failed | model_not_found | provider_error | request_failed.
+  lastErrorType   String?
+  updatedAt       DateTime  @updatedAt
+
+  @@index([isActive])
+}
+
+/// "Talk to a real agent" escalation of a chat conversation. Created when
+/// the user presses the button; the operator works it from the Support
+/// Inbox and replies land in the same conversation as role "agent"
+/// messages. companyId/userId always come from the requester's session.
+model SupportThread {
+  id             String           @id @default(cuid())
+  conversationId String
+  conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  companyId      String
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status         String           @default("open")
+  createdAt      DateTime         @default(now())
+  closedAt       DateTime?
+  closedById     String?
+
+  @@index([status, createdAt])
+  @@index([conversationId])
+}
