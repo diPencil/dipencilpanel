@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useInvoiceData } from '@/context/InvoiceContext';
 import { useConfirm } from '@/context/ConfirmationContext';
 import { Company } from '@/lib/core/types';
@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export default function CompaniesPage() {
-  const { allCompanies, addTenantCompany, updateTenantCompany, deleteTenantCompany, currentCompany } = useInvoiceData();
+  const { allCompanies, addTenantCompany, updateTenantCompany, deleteTenantCompany } = useInvoiceData();
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingCompany, setEditingCompany] = useState<Company | null>(null);
@@ -32,13 +32,21 @@ export default function CompaniesPage() {
     status: 'active' as 'active' | 'suspended',
   });
 
-  // Exclude the system tenant company - it is managed from Settings, not here
-  const clientCompanies = allCompanies.filter(c => c.id !== currentCompany?.id);
+  // Show all companies oldest-first so the primary operator company stays first
+  // and never disappears when active company context changes.
+  const companies = useMemo(
+    () =>
+      [...allCompanies].sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      ),
+    [allCompanies],
+  );
+  const operatorCompanyId = companies[0]?.id;
 
-  const filtered = clientCompanies.filter(c =>
+  const filtered = companies.filter(c =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
     (c.ownerName?.toLowerCase() || '').includes(search.toLowerCase()) ||
-    c.email.toLowerCase().includes(search.toLowerCase())
+    (c.email ?? '').toLowerCase().includes(search.toLowerCase())
   );
 
   const openAdd = () => {
@@ -63,14 +71,14 @@ export default function CompaniesPage() {
   const openEdit = (company: Company) => {
     setEditingCompany(company);
     setForm({ 
-      name: company.name, 
-      ownerName: company.ownerName ?? '', 
-      email: company.email, 
-      phone: company.phone, 
-      address: company.address,
-      vatNumber: company.vatNumber,
-      logo: company.logo,
-      invoiceLogo: company.invoiceLogo,
+      name: company.name,
+      ownerName: company.ownerName ?? '',
+      email: company.email ?? '',
+      phone: company.phone ?? '',
+      address: company.address ?? '',
+      vatNumber: company.vatNumber ?? '',
+      logo: company.logo ?? '',
+      invoiceLogo: company.invoiceLogo ?? '',
       currency: company.currency,
       taxRate: String(company.taxRate),
       status: company.status,
@@ -162,9 +170,9 @@ export default function CompaniesPage() {
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {[
-          { label: 'Total Companies', value: clientCompanies.length, colorClass: 'text-foreground' },
-          { label: 'Active', value: clientCompanies.filter(c => c.status === 'active').length, colorClass: 'text-emerald-500' },
-          { label: 'Suspended', value: clientCompanies.filter(c => c.status === 'suspended').length, colorClass: 'text-red-500' },
+          { label: 'Total Companies', value: companies.length, colorClass: 'text-foreground' },
+          { label: 'Active', value: companies.filter(c => c.status === 'active').length, colorClass: 'text-emerald-500' },
+          { label: 'Suspended', value: companies.filter(c => c.status === 'suspended').length, colorClass: 'text-red-500' },
         ].map(stat => (
           <Card key={stat.label} className="p-6 border-border/50 shadow-sm bg-card">
             <div className={`text-4xl font-bold ${stat.colorClass}`}>{stat.value}</div>
@@ -185,7 +193,9 @@ export default function CompaniesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/50">
-              {filtered.map((company) => (
+              {filtered.map((company) => {
+                const isPrimary = company.id === operatorCompanyId;
+                return (
                 <tr key={company.id} className="hover:bg-muted/30 transition-colors group">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
@@ -193,6 +203,9 @@ export default function CompaniesPage() {
                         {company.name.substring(0, 2).toUpperCase()}
                       </div>
                       <span className="font-semibold text-foreground">{company.name}</span>
+                      {isPrimary && (
+                        <Badge variant="secondary" className="text-[10px]">Primary</Badge>
+                      )}
                     </div>
                   </td>
                   <td className="px-6 py-4 text-sm font-medium text-foreground/80">{company.ownerName}</td>
@@ -216,16 +229,25 @@ export default function CompaniesPage() {
                   </td>
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-2">
-                      <Button onClick={() => openEdit(company)} variant="ghost" size="icon" className="h-8 w-8 text-foreground hover:bg-muted">
+                      <Button onClick={() => openEdit(company)} variant="ghost" size="icon" aria-label={`Edit ${company.name}`} className="h-8 w-8 text-foreground hover:bg-muted">
                         <Edit size={16} />
                       </Button>
-                      <Button onClick={() => handleDelete(company.id)} variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10">
+                      <Button
+                        onClick={() => handleDelete(company.id)}
+                        disabled={isPrimary}
+                        variant="ghost"
+                        size="icon"
+                        aria-label={isPrimary ? 'Primary operator company cannot be deleted' : `Delete ${company.name}`}
+                        title={isPrimary ? 'Primary operator company cannot be deleted' : `Delete ${company.name}`}
+                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10 disabled:opacity-30"
+                      >
                         <Trash2 size={16} />
                       </Button>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {filtered.length === 0 && (

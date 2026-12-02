@@ -351,6 +351,13 @@ export async function deleteCompany(id: string) {
     return { success: false as const, error: firstIssueMessage(parsedId.error) };
   }
   try {
+    const oldest = await prisma.company.findFirst({
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    });
+    if (oldest?.id === id) {
+      return { success: false as const, error: 'Cannot delete the primary operator company.' };
+    }
     const existing = await prisma.company.findUnique({
       where: { id },
       select: { name: true },
