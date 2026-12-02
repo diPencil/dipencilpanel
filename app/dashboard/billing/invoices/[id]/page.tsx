@@ -9,7 +9,7 @@ import { InvoiceForm } from '@/components/invoices/invoice-form';
 import { RecordPaymentDialog } from '@/components/invoices/record-payment-dialog';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import { exportElementToPdf, invoicePdfFilename } from '@/lib/billing/export-invoice-pdf';
 import { formatInvoiceNumber } from '@/lib/core/formatting';
 import { ChevronLeft, Printer, Download, Edit, Banknote } from 'lucide-react';
@@ -17,8 +17,7 @@ import { ChevronLeft, Printer, Download, Edit, Banknote } from 'lucide-react';
 export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { toast } = useToast();
-  const { clients, company, payments, getInvoice, updateInvoice, getClient } = useInvoiceData();
+  const { clients, allClients, allCompanies, company, payments, getInvoice, updateInvoice, getClient } = useInvoiceData();
   const [isEditing, setIsEditing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isPdfExporting, setIsPdfExporting] = useState(false);
@@ -36,6 +35,17 @@ export default function InvoiceDetailPage() {
     () => payments.filter((p) => p.invoiceId === invoice?.id),
     [payments, invoice?.id],
   );
+
+  const invoiceCompany = useMemo(
+    () => allCompanies.find((c) => c.id === invoice?.companyId) ?? company,
+    [allCompanies, invoice?.companyId, company],
+  );
+
+  const invoiceClients = useMemo(() => {
+    if (!invoice?.companyId) return clients;
+    const scoped = allClients.filter((c) => c.companyId === invoice.companyId);
+    return scoped.length > 0 ? scoped : clients;
+  }, [allClients, clients, invoice?.companyId]);
 
   if (!invoice) {
     return (
@@ -75,24 +85,13 @@ export default function InvoiceDetailPage() {
     try {
       const result = await updateInvoice(invoice.id, data);
       if (result.success) {
-        toast({
-          title: 'Success',
-          description: 'Invoice updated successfully',
-        });
+        toast.success('Invoice updated successfully');
         setIsEditing(false);
       } else {
-        toast({
-          title: 'Error',
-          description: result.error ?? 'Failed to update invoice',
-          variant: 'destructive',
-        });
+        toast.error(result.error ?? 'Failed to update invoice');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: error instanceof Error ? error.message : 'Failed to update invoice',
-        variant: 'destructive',
-      });
+      toast.error(error instanceof Error ? error.message : 'Failed to update invoice');
     } finally {
       setIsLoading(false);
     }
@@ -151,18 +150,14 @@ export default function InvoiceDetailPage() {
       // PDF is not used for downloads.
       const el = document.getElementById('invoice-content');
       if (!el) {
-        toast({ title: 'Could not export', description: 'Invoice content not found.', variant: 'destructive' });
+        toast.error('Invoice content not found.');
         return;
       }
       await exportElementToPdf(el as HTMLElement, invoicePdfFilename(formattedNum));
-      toast({ title: 'PDF ready', description: 'The invoice was downloaded.' });
+      toast.success('The invoice was downloaded.');
     } catch (err) {
       console.error(err);
-      toast({
-        title: 'PDF export failed',
-        description: err instanceof Error ? err.message : 'Try again or use Print → Save as PDF.',
-        variant: 'destructive',
-      });
+      toast.error(err instanceof Error ? err.message : 'Try again or use Print -> Save as PDF.');
     } finally {
       setIsPdfExporting(false);
     }
@@ -235,7 +230,7 @@ export default function InvoiceDetailPage() {
           </div>
           <InvoiceForm
             invoice={invoice}
-            clients={clients}
+            clients={invoiceClients}
             onSubmit={handleUpdate}
             isLoading={isLoading}
           />
@@ -261,7 +256,7 @@ export default function InvoiceDetailPage() {
           <InvoiceDisplay
             invoice={invoice}
             client={client}
-            company={company}
+            company={invoiceCompany}
             payments={invoicePayments}
           />
         </div>

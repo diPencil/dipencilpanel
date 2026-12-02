@@ -1722,9 +1722,11 @@ export function InvoiceProvider({ children }: { children: ReactNode }) {
     id: string,
     updates: Partial<Invoice>,
   ): Promise<{ success: boolean; error?: string }> => {
+    const target =
+      invoices.find((inv) => inv.id === id) ?? allInvoices.find((inv) => inv.id === id);
     const res = await updateInvoiceAction(
       id,
-      tenantId,
+      target?.companyId ?? tenantId,
       updates as unknown as Record<string, unknown>,
     );
     if (res.success && res.data) {
@@ -1756,7 +1758,7 @@ export function InvoiceProvider({ children }: { children: ReactNode }) {
   const duplicateInvoice = (id: string) => {
     const original = getInvoice(id);
     if (!original) return;
-    duplicateInvoiceAction(id, tenantId)
+    duplicateInvoiceAction(id, original.companyId ?? tenantId)
       .then((res) => {
         if (res.success && res.data) {
           const real = mapDbInvoice(res.data as unknown as Record<string, unknown>);

@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select';
 import { InvoiceItemsEditor } from './invoice-items-editor';
 import { calculateInvoiceTotals } from '@/lib/billing/invoice-utils';
-import { useToast } from '@/hooks/use-toast';
+import { toast } from 'sonner';
 import { useInvoiceData } from '@/context/InvoiceContext';
 import { convertCurrency } from '@/lib/billing/currency-utils';
 
@@ -35,7 +35,8 @@ export function InvoiceForm({
   variant = 'client',
 }: InvoiceFormProps) {
   const { company, currentCompany } = useInvoiceData();
-  const sellerCompanyId = company.id && company.id !== 'default' ? company.id : currentCompany.id;
+  const sellerCompanyId =
+    invoice?.companyId || (company.id && company.id !== 'default' ? company.id : currentCompany.id);
 
   const [items, setItems] = useState<InvoiceItem[]>(invoice?.items || []);
   const pickerClients = useMemo(() => {
@@ -69,7 +70,6 @@ export function InvoiceForm({
     setFormData((prev) => ({ ...prev, currency: company.currency || prev.currency }));
   }, [invoice, company.id, company.currency]);
 
-  const { toast } = useToast();
   const [errors, setErrors] = useState<Partial<typeof formData>>({});
 
   const validateForm = () => {
@@ -79,11 +79,7 @@ export function InvoiceForm({
     if (!formData.issueDate) newErrors.issueDate = 'Issue date is required';
     if (!formData.dueDate) newErrors.dueDate = 'Due date is required';
     if (items.length === 0) {
-      toast({
-        title: 'Error',
-        description: 'At least one item is required',
-        variant: 'destructive',
-      });
+      toast.error('At least one item is required');
       return false;
     }
 
@@ -114,18 +110,13 @@ export function InvoiceForm({
         return { ...item, price: Number(converted.toFixed(2)) };
       });
       if (missingRate) {
-        toast({
-          title: 'Exchange rate missing',
-          description: `Cannot convert prices from ${formData.currency} to ${value}: no exchange rate is set. Set the rate in Settings, Currency & Rates first.`,
-          variant: 'destructive',
-        });
+        toast.error(
+          `Cannot convert prices from ${formData.currency} to ${value}: no exchange rate is set. Set the rate in Settings, Currency & Rates first.`,
+        );
         return;
       }
       setItems(updatedItems);
-      toast({
-        title: 'Currency Converted',
-        description: `Prices updated based on your exchange rates (${formData.currency} → ${value})`,
-      });
+      toast.success(`Prices updated based on your exchange rates (${formData.currency} -> ${value})`);
     }
 
     setFormData((prev) => ({ ...prev, [name]: value }));
