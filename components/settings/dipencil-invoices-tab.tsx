@@ -214,15 +214,23 @@ export function DipencilInvoicesTab({
               </div>
 
               {/* Footer Preview */}
-              <div className="pt-1 flex items-start justify-between text-[9px] text-muted-foreground leading-tight gap-3">
-                <div className="max-w-[180px] space-y-0.5">
-                  <p className="font-medium text-foreground">{formData.dipencilSellerName || 'Pencil for E-Marketing LLC'}</p>
-                  <p className="whitespace-pre-line">{formData.dipencilFooterLeft}</p>
+              {(formData.dipencilFooterLeft.trim() || formData.dipencilFooterRight.trim()) && (
+                <div className="pt-1 flex items-start justify-between text-[9px] text-muted-foreground leading-tight gap-3">
+                  <div className="max-w-[180px] space-y-0.5">
+                    {formData.dipencilFooterLeft.trim() && (
+                      <>
+                        <p className="font-medium text-foreground">{formData.dipencilSellerName || 'Pencil for E-Marketing LLC'}</p>
+                        <p className="whitespace-pre-line">{formData.dipencilFooterLeft.trim()}</p>
+                      </>
+                    )}
+                  </div>
+                  {formData.dipencilFooterRight.trim() && (
+                    <div className="text-right max-w-[160px] whitespace-pre-line">
+                      {formData.dipencilFooterRight.trim()}
+                    </div>
+                  )}
                 </div>
-                <div className="text-right max-w-[160px] whitespace-pre-line">
-                  {formData.dipencilFooterRight}
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">

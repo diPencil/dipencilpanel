@@ -10,7 +10,11 @@ import { prisma } from '@/lib/db/prisma';
 import { getSmtpTransporter, resolveSmtpConfig } from '@/lib/email/smtp-resolver.server';
 import { createInvoiceViewToken } from '@/lib/email/invoice-token';
 import { generateInvoicePdfBuffer } from '@/lib/billing/invoice-pdf.server';
-import { CLIENT_INVOICE_SELLER_NAME } from '@/lib/billing/dipencil-invoice-branding';
+import {
+  CLIENT_INVOICE_SELLER_NAME,
+  DIPENCIL_INVOICE_SELLER_NAME,
+  resolveInvoiceLogoSrc,
+} from '@/lib/billing/dipencil-invoice-branding';
 import {
   applyInvoiceEmailPlaceholders,
   DEFAULT_INVOICE_EMAIL_BODY_HTML,
@@ -305,11 +309,14 @@ export async function sendInvoiceToClientEmail(invoiceId: string, companyId: str
     if (!to) return { success: false as const, error: 'Client has no email address' };
 
     const currency = invoice.currency || 'USD';
+    const isDipencil = invoice.invoiceKind === 'dipencil';
     // Client invoice seller name comes from the stored clientSellerName setting (Hostinger by default); it never follows the master company name.
-    const companyName = invoice.company.clientSellerName?.trim() || CLIENT_INVOICE_SELLER_NAME;
+    const companyName = isDipencil
+      ? invoice.company.dipencilSellerName?.trim() || DIPENCIL_INVOICE_SELLER_NAME
+      : invoice.company.clientSellerName?.trim() || CLIENT_INVOICE_SELLER_NAME;
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') || '';
 
-    const logoPath = invoice.company.invoiceLogo?.trim() || invoice.company.logo?.trim() || null;
+    const logoPath = resolveInvoiceLogoSrc(isDipencil, invoice.company);
     let logoUrl = absoluteAssetUrl(logoPath, baseUrl);
     if (!logoUrl && baseUrl) {
       logoUrl = `${baseUrl}/placeholder-logo.svg`;

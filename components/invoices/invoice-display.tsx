@@ -5,9 +5,9 @@ import { Invoice, Client, Company, Payment } from '@/lib/core/types';
 import { formatCurrency, formatInvoiceDate, formatInvoiceNumber } from '@/lib/core/formatting';
 import {
   CLIENT_INVOICE_SELLER_NAME,
-  DIPENCIL_INVOICE_LOGO_SRC,
   DIPENCIL_INVOICE_SELLER_LINES,
   DIPENCIL_INVOICE_SELLER_NAME,
+  resolveInvoiceLogoSrc,
 } from '@/lib/billing/dipencil-invoice-branding';
 
 interface InvoiceDisplayProps {
@@ -80,17 +80,7 @@ export { FONT as INVOICE_FONT };
 export function InvoiceDisplay({ invoice, client, company, payments = [] }: InvoiceDisplayProps) {
   const isDipencil = invoice.invoiceKind === 'dipencil';
 
-  const companyLogo = isDipencil
-    ? (company.dipencilLogo && company.dipencilLogo !== '/logo.png'
-        ? company.dipencilLogo
-        : company.logo && company.logo !== '/logo.png'
-          ? company.logo
-          : DIPENCIL_INVOICE_LOGO_SRC)
-    : company.invoiceLogo && company.invoiceLogo !== '/logo.png'
-      ? company.invoiceLogo
-      : company.logo && company.logo !== '/logo.png'
-        ? company.logo
-        : '/pencil-logo.png';
+  const companyLogo = resolveInvoiceLogoSrc(isDipencil, company);
 
   const sellerLines = isDipencil
     ? (company.dipencilSellerLines
@@ -385,7 +375,7 @@ export function InvoiceDisplay({ invoice, client, company, payments = [] }: Invo
       {/* ═══════════════════════════════════════
           NOTES (optional)
       ═══════════════════════════════════════ */}
-      {invoice.notes && (
+      {invoice.notes?.trim() && (
         <div style={{ borderTop: `1px solid ${C_BORDER}`, marginTop: '24px', paddingTop: '14px' }}>
           <p style={{ margin: '0 0 4px 0', fontSize: '10px', fontWeight: 400, textTransform: 'uppercase', letterSpacing: '0.5px', color: C_PRIMARY, fontFamily: FONT }}>
             Notes
@@ -399,48 +389,51 @@ export function InvoiceDisplay({ invoice, client, company, payments = [] }: Invo
       {/* ═══════════════════════════════════════
           FOOTER
       ═══════════════════════════════════════ */}
-      <div style={{ marginTop: 'auto', paddingTop: '20px' }}>
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          fontSize: '9px',
-          lineHeight: '1.5',
-          color: C_LIGHT,
-          fontFamily: 'Arial, Helvetica, sans-serif',
-        }}>
-          <div style={{ maxWidth: '400px' }}>
-            {isDipencil ? (
-              <>
-                <p style={{ margin: 0 }}>
-                  {company.dipencilSellerName?.trim() || company.ownerName?.trim() || DIPENCIL_INVOICE_SELLER_NAME}
-                </p>
-                <div style={{ margin: '3px 0 0 0', whiteSpace: 'pre-line' }}>
-                  {company.dipencilFooterLeft ?? ''}
-                </div>
-              </>
-            ) : (
-              <>
-                <p style={{ margin: 0 }}>{company.clientSellerName?.trim() || CLIENT_INVOICE_SELLER_NAME}</p>
-                <div style={{ margin: '3px 0 0 0', whiteSpace: 'pre-line' }}>
-                  {company.clientInvoiceFooterLeft ?? ''}
-                </div>
-              </>
-            )}
-          </div>
-          <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: '20px', marginTop: '13px' }}>
-            {isDipencil ? (
-              <div style={{ whiteSpace: 'pre-line' }}>
-                {company.dipencilFooterRight ?? ''}
+      {(() => {
+        const footerLeft = isDipencil
+          ? (company.dipencilFooterLeft?.trim() ?? '')
+          : (company.clientInvoiceFooterLeft?.trim() ?? '');
+        const footerRight = isDipencil
+          ? (company.dipencilFooterRight?.trim() ?? '')
+          : (company.clientInvoiceFooterRight?.trim() ?? '');
+        if (!footerLeft && !footerRight) return null;
+
+        const footerSellerName = isDipencil
+          ? (company.dipencilSellerName?.trim() || company.ownerName?.trim() || DIPENCIL_INVOICE_SELLER_NAME)
+          : (company.clientSellerName?.trim() || CLIENT_INVOICE_SELLER_NAME);
+
+        return (
+          <div style={{ marginTop: 'auto', paddingTop: '20px' }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'flex-start',
+              fontSize: '9px',
+              lineHeight: '1.5',
+              color: C_LIGHT,
+              fontFamily: 'Arial, Helvetica, sans-serif',
+            }}>
+              <div style={{ maxWidth: '400px' }}>
+                {footerLeft && (
+                  <>
+                    <p style={{ margin: 0 }}>{footerSellerName}</p>
+                    <div style={{ margin: '3px 0 0 0', whiteSpace: 'pre-line' }}>
+                      {footerLeft}
+                    </div>
+                  </>
+                )}
               </div>
-            ) : (
-              <div style={{ whiteSpace: 'pre-line' }}>
-                {company.clientInvoiceFooterRight ?? ''}
+              <div style={{ textAlign: 'right', flexShrink: 0, marginLeft: '20px', marginTop: footerLeft ? '13px' : '0' }}>
+                {footerRight && (
+                  <div style={{ whiteSpace: 'pre-line' }}>
+                    {footerRight}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
           </div>
-        </div>
-      </div>
+        );
+      })()}
 
     </div>
   );

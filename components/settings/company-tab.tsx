@@ -261,15 +261,23 @@ export function CompanyTab({
               </div>
 
               {/* Footer Preview */}
-              <div className="pt-1 flex items-start justify-between text-[9px] text-muted-foreground leading-tight gap-3">
-                <div className="max-w-[180px] space-y-0.5">
-                  <p className="font-medium text-foreground">{formData.clientSellerName || CLIENT_INVOICE_SELLER_NAME}</p>
-                  <p className="whitespace-pre-line">{formData.clientInvoiceFooterLeft}</p>
+              {(formData.clientInvoiceFooterLeft.trim() || formData.clientInvoiceFooterRight.trim()) && (
+                <div className="pt-1 flex items-start justify-between text-[9px] text-muted-foreground leading-tight gap-3">
+                  <div className="max-w-[180px] space-y-0.5">
+                    {formData.clientInvoiceFooterLeft.trim() && (
+                      <>
+                        <p className="font-medium text-foreground">{formData.clientSellerName || CLIENT_INVOICE_SELLER_NAME}</p>
+                        <p className="whitespace-pre-line">{formData.clientInvoiceFooterLeft.trim()}</p>
+                      </>
+                    )}
+                  </div>
+                  {formData.clientInvoiceFooterRight.trim() && (
+                    <div className="text-right max-w-[160px] whitespace-pre-line">
+                      {formData.clientInvoiceFooterRight.trim()}
+                    </div>
+                  )}
                 </div>
-                <div className="text-right max-w-[160px] whitespace-pre-line">
-                  {formData.clientInvoiceFooterRight}
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
