@@ -33,7 +33,7 @@ query layer, not in the UI. See [`ERD.md`](ERD.md) for the full model.
 | ------- | ------ |
 | Framework | Next.js 16 App Router, React 19, Server Actions |
 | Language | TypeScript 5.7, `strict` |
-| UI | Tailwind CSS 4, shadcn/ui (`new-york`), Radix, lucide-react, Geist |
+| UI | Tailwind CSS 4, shadcn/ui (`new-york`), Radix, lucide-react, Montserrat |
 | Database | MySQL 8 / MariaDB 10.4+ (XAMPP locally, MariaDB 10.11 in compose) |
 | ORM | Prisma 7 with `@prisma/adapter-mariadb` |
 | Auth | `jose` JWT in an `HttpOnly` cookie, `bcryptjs` cost 12 |

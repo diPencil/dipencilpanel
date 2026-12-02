@@ -4,7 +4,7 @@
 > disagrees with this document, the screen is wrong - or this document needs an
 > explicit, reviewed update.
 
-**Stack:** Tailwind CSS 4 · shadcn/ui (`new-york`) · Radix UI · lucide-react · Geist
+**Stack:** Tailwind CSS 4 · shadcn/ui (`new-york`) · Radix UI · lucide-react · Montserrat / Geist Mono
 
 **Conformance target:** WCAG 2.2 AA, light and dark, LTR and RTL, 360px and up.
 **Binding status:** this document is law for every screen. It is enforced by
@@ -95,7 +95,7 @@ token - the token already flips.
 
 | Role        | Class                         | Notes                                    |
 | ----------- | ----------------------------- | ---------------------------------------- |
-| Font family | `font-sans` → Geist           | Mono: `font-mono` → Geist Mono           |
+| Font family | `font-sans` → Montserrat      | Mono: `font-mono` → Geist Mono           |
 | Page title  | `text-2xl font-bold tracking-tight` | One per page                       |
 | Section     | `text-lg font-semibold`       | Card group headings                      |
 | Card title  | `text-sm font-medium`         | With `text-muted-foreground` for labels  |
